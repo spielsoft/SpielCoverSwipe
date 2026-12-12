@@ -1,0 +1,29 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Test on macOS
+        run: swift test
+
+      - name: Test on the iOS simulator
+        run: |
+          device=$(xcrun simctl list devices available | grep -m1 -oE 'iPhone [^(]+' | sed 's/ *$//')
+          echo "Using $device"
+          xcodebuild test -scheme SpielCoverSwipe \
+            -destination "platform=iOS Simulator,name=$device" \
+            -parallel-testing-enabled NO
+
+      - name: Build the demo app
+        run: swift build --package-path Examples/CoverSwipeDemo
