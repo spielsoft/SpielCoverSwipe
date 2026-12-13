@@ -43,16 +43,57 @@ public struct CoverSwipeStyle: Sendable {
     public var visibleRange: Double
     /// Items fade over this many items beyond `visibleRange`; 0 or less cuts them off sharply.
     public var fadeRange: Double
+    /// A ring drawn around the centred item, or nil for none.
+    public var selectionIndicator: CoverSwipeSelectionIndicator?
 
     public init(tilt: Double = 0.6, spacing: Double = 0.3, eyeDistance: Double = 500,
-                dragMultiplier: Double = 2, visibleRange: Double = 3, fadeRange: Double = 1) {
+                dragMultiplier: Double = 2, visibleRange: Double = 3, fadeRange: Double = 1,
+                selectionIndicator: CoverSwipeSelectionIndicator? = nil) {
         self.tilt = tilt
         self.spacing = spacing
         self.eyeDistance = eyeDistance
         self.dragMultiplier = dragMultiplier
         self.visibleRange = visibleRange
         self.fadeRange = fadeRange
+        self.selectionIndicator = selectionIndicator
     }
+}
+
+/// A ring around the centred item. The gap between the item and the ring is filled, so neighbouring
+/// items stacked behind do not show through it. The ring fades in as an item reaches the centre and
+/// does not change layout or hit testing.
+public struct CoverSwipeSelectionIndicator: Sendable {
+    let ring: AnyShape       // the ring's centre line
+    let outline: AnyShape    // the ring's outer edge; the gap fill reaches it
+    let ringStyle: AnyShapeStyle
+    let gapStyle: AnyShapeStyle
+    let lineWidth: CGFloat
+    let extent: CGFloat      // how far the ring reaches past the item's edge
+
+    /// - Parameters:
+    ///   - shape: the item's outline in its frame, for example
+    ///     `RoundedRectangle(cornerRadius: 33, style: .continuous)`. The ring follows it outward, so
+    ///     its corners stay concentric with the item's.
+    ///   - ring: the ring's colour or style. The default is the tint colour.
+    ///   - lineWidth: the ring's width, in points.
+    ///   - gap: the space between the item's edge and the ring, in points.
+    ///   - gapFill: what fills the gap and lies under the ring. Pass the colour behind the carousel;
+    ///     the default is the current background style. `Color.clear` leaves the gap transparent.
+    public init<Ring: ShapeStyle, Fill: ShapeStyle>(
+        shape: some InsettableShape, ring: Ring = TintShapeStyle(), lineWidth: CGFloat = 2,
+        gap: CGFloat = 4, gapFill: Fill = BackgroundStyle()
+    ) {
+        let lineWidth = max(lineWidth, 0), gap = max(gap, 0)
+        self.ring = AnyShape(shape.inset(by: -(gap + lineWidth / 2)))
+        self.outline = AnyShape(shape.inset(by: -(gap + lineWidth)))
+        self.ringStyle = AnyShapeStyle(ring)
+        self.gapStyle = AnyShapeStyle(gapFill)
+        self.lineWidth = lineWidth
+        self.extent = gap + lineWidth
+    }
+
+    /// 1 for the centred item, falling to 0 one item away.
+    static func opacity(offset: Double) -> Double { max(0, 1 - abs(offset)) }
 }
 
 private struct CoverSwipeCentredKey: EnvironmentKey { static let defaultValue = false }
@@ -190,6 +231,8 @@ public struct CoverSwipe<Data: RandomAccessCollection, Content: View>: View wher
                 content(item)
                     .environment(\.isCoverSwipeCentred, index == centred)
                     .frame(width: itemSize.width, height: itemSize.height)
+                    .background { indicatorFill(offset: n) }
+                    .overlay { indicatorRing(offset: n) }
                     .projectionEffect(style.projection(offset: n, size: itemSize))
                     .opacity(style.alpha(offset: n))
                     .zIndex(-abs(n))
@@ -198,6 +241,21 @@ public struct CoverSwipe<Data: RandomAccessCollection, Content: View>: View wher
         }
         .frame(width: size.width, height: size.height)
         .allowsHitTesting(false)  // the container hit-tests against the projected shapes
+    }
+
+    // Drawn outside the item's frame, as part of the item, so it is tilted and stacked with it.
+    @ViewBuilder private func indicatorFill(offset n: Double) -> some View {
+        if let indicator = style.selectionIndicator, CoverSwipeSelectionIndicator.opacity(offset: n) > 0 {
+            indicator.outline.fill(indicator.gapStyle)
+                .opacity(CoverSwipeSelectionIndicator.opacity(offset: n))
+        }
+    }
+
+    @ViewBuilder private func indicatorRing(offset n: Double) -> some View {
+        if let indicator = style.selectionIndicator, CoverSwipeSelectionIndicator.opacity(offset: n) > 0 {
+            indicator.ring.stroke(indicator.ringStyle, lineWidth: indicator.lineWidth)
+                .opacity(CoverSwipeSelectionIndicator.opacity(offset: n))
+        }
     }
 
     // MARK: Input
@@ -443,12 +501,14 @@ extension CoverSwipeStyle {
     func itemIndex(at point: CGPoint, container: CGSize, item: CGSize, count: Int, scrollOffset: Double) -> Int? {
         let origin = CGPoint(x: (container.width - item.width) / 2, y: (container.height - item.height) / 2)
         let local = CGPoint(x: point.x - origin.x, y: point.y - origin.y)
-        let corners = [CGPoint.zero, CGPoint(x: item.width, y: 0),
-                       CGPoint(x: item.width, y: item.height), CGPoint(x: 0, y: item.height)]
         let frontToBack = (0..<count).sorted { abs(Double($0) - scrollOffset) < abs(Double($1) - scrollOffset) }
         for index in frontToBack {
             let n = Double(index) - scrollOffset
             guard alpha(offset: n) > 0.05 else { continue }
+            // A visible selection indicator hides what is behind it, so it counts as part of its item.
+            let m = selectionIndicator.map { CoverSwipeSelectionIndicator.opacity(offset: n) > 0 ? $0.extent : 0 } ?? 0
+            let corners = [CGPoint(x: -m, y: -m), CGPoint(x: item.width + m, y: -m),
+                           CGPoint(x: item.width + m, y: item.height + m), CGPoint(x: -m, y: item.height + m)]
             let t = projection(offset: n, size: item)
             if Self.convexQuad(corners.map(t.apply), contains: local) { return index }
         }

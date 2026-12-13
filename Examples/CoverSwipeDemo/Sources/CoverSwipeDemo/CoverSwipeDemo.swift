@@ -39,7 +39,6 @@ struct Card: Identifiable {
 
 struct AlbumCover: View {
     let album: Album
-    @Environment(\.isCoverSwipeCentred) private var centred
 
     var body: some View {
         let base = Color(hue: album.hue, saturation: 0.55, brightness: 0.75)
@@ -53,10 +52,6 @@ struct AlbumCover: View {
                     .tracking(1)
                     .foregroundStyle(.white.opacity(0.9))
                     .padding(10)
-            }
-            .overlay {
-                RoundedRectangle(cornerRadius: 10)
-                    .strokeBorder(centred ? Color.white : .clear, lineWidth: 2)
             }
             .shadow(color: .black.opacity(0.35), radius: 8, y: 4)
     }
@@ -128,6 +123,7 @@ struct DemoPage: View {
     @State private var cardID: Card.ID?
     @State private var style = CoverSwipeStyle()
     @State private var tileSize = 150.0
+    @State private var showsIndicator = true
     private let cards = (0..<50).map(Card.init)
 
     private var centredAlbum: Album? { albums.first { $0.id == albumID } ?? albums.first }
@@ -137,7 +133,7 @@ struct DemoPage: View {
             VStack(alignment: .leading, spacing: 28) {
                 section("Albums", note: "Click a side cover, drag, flick, use ← and →, or swipe sideways on a trackpad.") {
                     CoverSwipe(albums, selection: $albumID,
-                               itemSize: CGSize(width: tileSize, height: tileSize), style: style,
+                               itemSize: CGSize(width: tileSize, height: tileSize), style: albumStyle,
                                accessibilityItemTitle: { "\($0.title) by \($0.artist)" }) { album in
                         AlbumCover(album: album)
                     }
@@ -169,7 +165,8 @@ struct DemoPage: View {
                         slider("Fade range", $style.fadeRange, 0...3)
                         slider("Item size", $tileSize, 80...240, digits: 0)
                     }
-                    Button("Reset style") { style = CoverSwipeStyle(); tileSize = 150 }
+                    Toggle("Selection indicator", isOn: $showsIndicator)
+                    Button("Reset style") { style = CoverSwipeStyle(); tileSize = 150; showsIndicator = true }
                 }
 
                 section("Fifty cards", note: "Many items, and the selection set from outside: \(cardID.map { "card \($0 + 1)" } ?? "none yet").") {
@@ -191,6 +188,16 @@ struct DemoPage: View {
             .padding(24)
         }
         .frame(minWidth: 760, minHeight: 600)
+    }
+
+    private var albumStyle: CoverSwipeStyle {
+        var style = style
+        if showsIndicator {
+            style.selectionIndicator = CoverSwipeSelectionIndicator(
+                shape: RoundedRectangle(cornerRadius: 10), ring: Color.white,
+                gapFill: Color(nsColor: .windowBackgroundColor))
+        }
+        return style
     }
 
     private func section(_ title: String, note: String, @ViewBuilder content: () -> some View) -> some View {

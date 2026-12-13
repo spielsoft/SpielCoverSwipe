@@ -94,6 +94,54 @@ final class GeometryTests: XCTestCase {
     }
 }
 
+final class SelectionIndicatorTests: XCTestCase {
+    let rect = CGRect(x: 0, y: 0, width: 100, height: 100)
+
+    func testOffByDefault() {
+        XCTAssertNil(CoverSwipeStyle().selectionIndicator)
+    }
+
+    func testRingSitsOutsideTheItemPastTheGap() {
+        let indicator = CoverSwipeSelectionIndicator(shape: Rectangle(), lineWidth: 2, gap: 4)
+        // The ring's centre line is gap + half the line width outside the item; the fill reaches its outer edge.
+        XCTAssertEqual(indicator.ring.path(in: rect).boundingRect, rect.insetBy(dx: -5, dy: -5))
+        XCTAssertEqual(indicator.outline.path(in: rect).boundingRect, rect.insetBy(dx: -6, dy: -6))
+        XCTAssertEqual(indicator.lineWidth, 2)
+    }
+
+    func testRingFollowsTheItemShape() {
+        let indicator = CoverSwipeSelectionIndicator(shape: Circle(), lineWidth: 2, gap: 4)
+        let ring = indicator.ring.path(in: rect)
+        XCTAssertTrue(ring.contains(CGPoint(x: 50, y: -4)))     // just inside the ring, above the top
+        XCTAssertFalse(ring.contains(CGPoint(x: -3, y: -3)))    // a corner stays outside a round ring
+    }
+
+    func testNegativeSizesCountAsZero() {
+        let indicator = CoverSwipeSelectionIndicator(shape: Rectangle(), lineWidth: -1, gap: -3)
+        XCTAssertEqual(indicator.ring.path(in: rect).boundingRect, rect)
+        XCTAssertEqual(indicator.lineWidth, 0)
+    }
+
+    func testTheRingIsPartOfTheCentredItemForTaps() {
+        var style = CoverSwipeStyle()
+        let box = CGSize(width: 900, height: 174), item = CGSize(width: 150, height: 150)
+        let ring = CGPoint(x: 528, y: 87)  // 3 pt right of the centred item, over its neighbour
+        XCTAssertEqual(style.itemIndex(at: ring, container: box, item: item, count: 4, scrollOffset: 1), 2)
+        style.selectionIndicator = CoverSwipeSelectionIndicator(shape: Rectangle(), lineWidth: 2, gap: 4)
+        XCTAssertEqual(style.itemIndex(at: ring, container: box, item: item, count: 4, scrollOffset: 1), 1)
+        XCTAssertEqual(style.itemIndex(at: CGPoint(x: 550, y: 87), container: box, item: item,
+                                       count: 4, scrollOffset: 1), 2)  // beyond the ring
+    }
+
+    func testFadesInAsAnItemReachesTheCentre() {
+        XCTAssertEqual(CoverSwipeSelectionIndicator.opacity(offset: 0), 1)
+        XCTAssertEqual(CoverSwipeSelectionIndicator.opacity(offset: 0.25), 0.75)
+        XCTAssertEqual(CoverSwipeSelectionIndicator.opacity(offset: -0.5), 0.5)
+        XCTAssertEqual(CoverSwipeSelectionIndicator.opacity(offset: 1), 0)
+        XCTAssertEqual(CoverSwipeSelectionIndicator.opacity(offset: -2), 0)
+    }
+}
+
 final class PhysicsTests: XCTestCase {
     func testScrollAnimatesAndClampsToTheItems() {
         var p = CoverSwipePhysics(count: 5, offset: 1)

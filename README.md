@@ -100,12 +100,39 @@ CoverSwipeStyle(
                           // Keep it well above the item width (values below 1 count as 1)
     dragMultiplier: 2,    // item widths moved per item width dragged (more than 0)
     visibleRange: 3,      // items further than this from the centre fade out...
-    fadeRange: 1          // ...over this many items (0 or less: a sharp cut-off)
+    fadeRange: 1,         // ...over this many items (0 or less: a sharp cut-off)
+    selectionIndicator: nil  // a ring around the centred item; see below
 )
 ```
 
 The defaults suit items about 150 points wide. With small items or a narrow window, try a lower
 `tilt` or `spacing`.
+
+### Selection indicator
+
+`selectionIndicator` draws a ring around the centred item. It is off (`nil`) by default.
+
+```swift
+let tile = RoundedRectangle(cornerRadius: 33, style: .continuous)
+let pageBackground = Color.black  // the colour behind the carousel
+
+CoverSwipe(albums, selection: $selection, itemSize: CGSize(width: 150, height: 150),
+          style: CoverSwipeStyle(selectionIndicator: CoverSwipeSelectionIndicator(
+              shape: tile,                     // the item's outline; the ring follows it outward
+              ring: Color.yellow,              // default: the tint colour
+              lineWidth: 2,                    // points
+              gap: 4,                          // points between the item's edge and the ring
+              gapFill: pageBackground))) { album in  // default: the current background style
+    AlbumCover(album: album).clipShape(tile)
+}
+```
+
+The gap and the area under the ring are filled with `gapFill`, so items stacked behind the centred
+one do not show through. Pass the colour behind the carousel, or `Color.clear` for a transparent
+gap. The ring is drawn with the item, fades in over the last item width as the item reaches the
+centre. Clicking the ring or the gap selects the item it surrounds. The layout is unchanged: keep
+`gap + lineWidth` under 12 points to stay inside the carousel's height. The ring follows the scroll
+position, while `isCoverSwipeCentred` switches to the destination item as soon as a move starts.
 
 ## Behaviour
 
